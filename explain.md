@@ -4,26 +4,25 @@
 
 ## 1. Cosign (Firma y Verificación de Imágenes / Artefactos)
 
-### ¿Cómo funciona en el pipeline (Stage 4)?
-En el **Stage 4 (`Scan Image`)**, **Cosign** garantiza la integridad y autenticidad del artefacto/imagen antes de subirlo a Docker Hub o desplegarlo:
-1. **Firma**: usa la llave privada (`cosign.key`) para generar una firma criptográfica (`*.sig`) del artefacto de imagen (`/tmp/<servicio>-image.tar` o la imagen en el registro).
-2. **Verificación**: usa la llave pública (`cosign.pub`) para comprobar que la firma es válida y que la imagen no fue alterada.
-3. **Evidencia**: guarda el resultado en `reports/cosign-report.json` (subido como artefacto en GitHub Actions).
+### ¿Para qué sirve una firma?
+Una firma digital (como la de **Cosign** en tu pipeline) sirve para dar **garantía criptográfica** de quién creó la imagen y de que **nadie la alteró** desde que salió de tu CI/CD.
 
-Comandos ejecutados en el pipeline:
-```bash
-export COSIGN_PASSWORD=""
-cosign generate-key-pair
-cosign sign-blob --yes --key cosign.key /tmp/<servicio>-image.tar --output-signature reports/<servicio>-image.sig
-cosign verify-blob --key cosign.pub --signature reports/<servicio>-image.sig /tmp/<servicio>-image.tar
-```
+### Cómo instalar Cosign y generar las llaves
+1. **Con `winget` (Windows)**:
+   ```powershell
+   winget install Sigstore.Cosign
+   ```
+2. **Con Docker** (te pedirá contraseña para proteger la llave privada):
+   ```powershell
+   docker run --rm -it -v "${PWD}:/work" -w /work cgr.dev/chainguard/cosign:latest generate-key-pair
+   ```
 
-### Cómo guardar tus llaves locales (`cosign.key` y `cosign.pub`) en GitHub Secrets
-Si generaste tus llaves en `C:\Users\Usuario\AppData\Local\Microsoft\WindowsApps\`:
-- `cosign.key` (llave privada)
-- `cosign.pub` (llave pública)
+### Secrets en GitHub (`gh secret set`)
+Guarda las llaves generadas (`cosign.key`, `cosign.pub`) y su contraseña en los 8 repositorios:
+- `COSIGN_PASSWORD`
+- `COSIGN_PRIVATE_KEY`
+- `COSIGN_PUBLIC_KEY`
 
-Puedes cargarlas en los 8 repositorios con `gh secret set`:
 ```powershell
 $keyPath = "C:\Users\Usuario\AppData\Local\Microsoft\WindowsApps\cosign.key"
 $pubPath = "C:\Users\Usuario\AppData\Local\Microsoft\WindowsApps\cosign.pub"
@@ -35,22 +34,29 @@ foreach ($r in @("auth","checkin","events","notifications","orders","payments","
 }
 ```
 
-### Cómo probar Cosign localmente con Docker
-```powershell
-# Firmar un archivo o tarball de imagen localmente
-docker run --rm -v "${PWD}:/work" -w /work -e COSIGN_PASSWORD="" gcr.io/projectsigstore/cosign:latest sign-blob --yes --key cosign.key mi-imagen.tar --output-signature mi-imagen.sig
+### ¿Cómo se obtiene el Digest de la imagen?
+```bash
+DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${{ env.IMAGE_NAME }}:latest")
+```
 
-# Verificar la firma
-docker run --rm -v "${PWD}:/work" -w /work gcr.io/projectsigstore/cosign:latest verify-blob --key cosign.pub --signature mi-imagen.sig mi-imagen.tar
+### ¿Cómo sabemos si una imagen fue firmada?
+Desde `C:\Users\Usuario\Documents\m3\er`:
+```powershell
+. .\verify.ps1
+Verify-Image
 ```
 
 ---
 
 ## 2. Falco (Detección de Amenazas en Tiempo de Ejecución)
 
-**Falco** monitorea las llamadas al sistema (*syscalls*) del kernel de Linux en tiempo real para detectar comportamientos sospechosos dentro de los contenedores (shells interactivos, lectura de archivos sensibles como `/etc/shadow`, escalación de privilegios, etc.).
+**Falco** monitorea las llamadas al sistema (*syscalls*) del kernel de Linux en tiempo real para detectar comportamientos sospechosos dentro de los contenedores.
 
-### Levantar y detener Falco con Docker Compose
+### Alcance de las pruebas de shell
+- **Funciona en**: `entradasya-tickets` y `entradasya-events` (tienen `/bin/sh`).
+- **No funciona en Servicios Distroless** (`auth`, `notifications`, `checkin`, `payments`, `web`): no tienen shell (`sh`/`bash`), lo cual es una ventaja de seguridad.
+
+### Levantar, ver interfaz web y detener Falco
 ```powershell
 # Levantar el entorno con Falco
 docker compose -f docker-compose.falco.yml up -d
@@ -66,22 +72,19 @@ docker logs -f falco
 docker compose -f docker-compose.falco.yml down
 ```
 
-### Pruebas de inspección y lectura dentro de contenedores
+### Pruebas de inspección y reglas personalizadas (2 pruebas)
 
-1. **Prueba 1 (`entradasya-events`)** — Lectura de `/etc/shadow` y verificación de usuario no-root:
+1. **Prueba 1 (`entradasya-events`)** — Alerta por shell interactivo y lectura de `/etc/shadow`:
    ```powershell
    docker exec -it entradasya-events sh -c "cat /etc/shadow; id; ls -la /app"
    ```
-   - **Qué ocurre**: `entradasya-events` corre como `appuser` (no-root), por lo que `cat /etc/shadow` falla por permisos (`Permission denied`), pero **Falco** igual genera una alerta de seguridad por intentar abrir `/etc/shadow` y por ejecutar un shell (`sh`) dentro del contenedor.
+   - **Qué detecta Falco**: dispara la alerta **`Terminal shell in container`**, avisando que se ejecutó una shell con el comando `cat /etc/shadow; id; ls -la /app` dentro del contenedor `entradasya-events`.
 
-2. **Prueba 2 (`entradasya-tickets`)** — Inspección de usuario, almacenamiento y procesos:
+2. **Prueba 2 (`entradasya-tickets`)** — Regla personalizada (`reglas_entradasya.yaml`):
    ```powershell
-   docker exec -it entradasya-tickets sh -c "whoami; ls -la /app /app/storage; ps aux"
+   docker cp "C:\Users\Usuario\Documents\m3\er\reglas_entradasya.yaml" entradasya-falco:/etc/falco/rules.d/reglas_entradasya.yaml
+   docker restart entradasya-falco
+   docker logs entradasya-falco --tail 25
+   docker exec entradasya-tickets sh -c "echo 'prueba' > /app/storage/test.txt"
    ```
-   - **Qué ocurre**: confirma que el proceso corre como `appuser`, que `/app/storage` tiene permisos de escritura para ese usuario, y **Falco** registra la ejecución de un shell interactivo dentro del contenedor.
-
-3. **Prueba 3 (`entradasya-postgres`)** — Lectura de `/etc/shadow` en contenedor de base de datos:
-   ```powershell
-   docker exec -it entradasya-postgres sh -c "id; cat /etc/shadow > /dev/null"
-   ```
-   - **Qué ocurre**: **Falco** detecta inmediatamente el acceso a `/etc/shadow` (*Read sensitive file untrusted*) y la apertura de shell en el contenedor de base de datos.
+   - **Qué detecta Falco**: dispara la regla personalizada (**Modificación de código en EntradasYa**) en nivel **Critical**, detectando la escritura en `/app/storage/test.txt` dentro de `entradasya-tickets` con el comando `sh -c echo 'prueba' > /app/storage/test.txt`.
