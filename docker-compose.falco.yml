@@ -1,51 +1,55 @@
 services:
+  # [3. La grabadora] Guarda en memoria el historial de alertas para el panel web
   falcosidekick-ui-redis:
     image: redis/redis-stack:latest
     container_name: entradasya-falco-redis
-    restart: unless-stopped
+    restart: unless-stopped # Reinicia automáticamente si se cae, salvo que lo detengas a mano
 
+  # [4. El monitor] Interfaz web para visualizar alertas, filtros y estadísticas
   falcosidekick-ui:
     image: falcosecurity/falcosidekick-ui:latest
     container_name: entradasya-falco-ui
     ports:
-      - "2802:2802"
+      - "2802:2802" # Expone el panel web en http://<IP-SERVIDOR>:2802
     environment:
-      - FALCOSIDEKICK_UI_REDIS_URL=falcosidekick-ui-redis:6379
+      - FALCOSIDEKICK_UI_REDIS_URL=falcosidekick-ui-redis:6379 # Dónde guardar/leer el historial
     depends_on:
-      - falcosidekick-ui-redis
+      - falcosidekick-ui-redis # Espera a que Redis inicie antes de arrancar la UI
     restart: unless-stopped
 
+  # [2. La central de alarmas] Recibe eventos de Falco y los reenvía a destinos (aquí, la UI)
   falcosidekick:
     image: falcosecurity/falcosidekick:latest
     container_name: entradasya-falco-ui-sidekick
     ports:
-      - "2801:2801"
+      - "2801:2801" # Puerto donde escucha las alertas enviadas por Falco
     environment:
-      - WEBUI_URL=http://falcosidekick-ui:2802
+      - WEBUI_URL=http://falcosidekick-ui:2802 # Destino hacia donde envía las alertas
     depends_on:
-      - falcosidekick-ui
+      - falcosidekick-ui # Espera a que la UI esté definida antes de iniciar
     restart: unless-stopped
 
+  # [1. La cámara] Motor de seguridad que vigila syscalls y actividad sospechosa en tiempo real
   falco:
     image: falcosecurity/falco:latest
     container_name: entradasya-falco
-    privileged: true
+    privileged: true # Permite observar actividad del kernel y procesos del host/contenedores
     volumes:
-      - /var/run/docker.sock:/host/var/run/docker.sock
-      - /proc:/host/proc:ro
-      - /etc:/host/etc:ro
+      - /var/run/docker.sock:/host/var/run/docker.sock # Enriquecer alertas con metadata de Docker
+      - /proc:/host/proc:ro # Leer información de procesos en ejecución (solo lectura)
+      - /etc:/host/etc:ro # Leer configuración del sistema (solo lectura)
     command:
       - /usr/bin/falco
       - -o
-      - engine.kind=modern_ebpf
+      - engine.kind=modern_ebpf # Usa eBPF moderno del kernel sin módulos extra pesados
       - -o
-      - json_output=true
+      - json_output=true # Emite alertas estructuradas en JSON
       - -o
-      - json_include_output_property=true
+      - json_include_output_property=true # Incluye el mensaje formateado dentro del JSON
       - -o
-      - http_output.enabled=true
+      - http_output.enabled=true # Activa el envío de alertas por HTTP
       - -o
-      - http_output.url=http://falcosidekick:2801/
+      - http_output.url=http://falcosidekick:2801/ # Envía cada alerta a Falcosidekick
     depends_on:
-      - falcosidekick
+      - falcosidekick # Asegura que el receptor de alertas esté listo antes de iniciar Falco
     restart: unless-stopped

@@ -1,4 +1,4 @@
-$keyDir = "C:\Users\Usuario\AppData\Local\Microsoft\WindowsApps"
+$keyDir = "C:\Users\Usuario\Desktop\m3-loca\newsingnatura"
 $keyPath = Join-Path $keyDir "cosign.key"
 $pubPath = Join-Path $keyDir "cosign.pub"
 $password = "admin"
