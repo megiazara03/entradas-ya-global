@@ -35,19 +35,37 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-Write-Host "`n=== 4. Levantando contenedores principales (docker-compose.yml) ===" -ForegroundColor Cyan
+Write-Host "`n=== 4. Descargando Cosign y generando llaves (password: admin) ===" -ForegroundColor Cyan
+docker pull ghcr.io/sigstore/cosign/cosign:latest
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Fallo al descargar la imagen de Cosign."
+    exit 1
+}
+
+$env:COSIGN_PASSWORD = "admin"
+docker run --rm `
+    -v "${PWD}:/work" `
+    -w /work `
+    -e COSIGN_PASSWORD `
+    ghcr.io/sigstore/cosign/cosign:latest generate-key-pair
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Fallo al generar las llaves de Cosign."
+    exit 1
+}
+
+Write-Host "`n=== 5. Levantando contenedores principales (docker-compose.yml) ===" -ForegroundColor Cyan
 docker compose -f docker-compose.yml up -d
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Fallo al levantar docker-compose.yml. Revisa los logs con: docker compose -f docker-compose.yml logs"
     exit 1
 }
 
-Write-Host "`n=== 5. Levantando contenedores de Falco (docker-compose.falco.yml) ===" -ForegroundColor Cyan
+Write-Host "`n=== 6. Levantando contenedores de Falco (docker-compose.falco.yml) ===" -ForegroundColor Cyan
 docker compose -f docker-compose.falco.yml up -d
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Fallo al levantar docker-compose.falco.yml. Revisa los logs con: docker compose -f docker-compose.falco.yml logs"
     exit 1
 }
 
-Write-Host "`n[EXITO] Todo se clono y levanto correctamente." -ForegroundColor Green
+Write-Host "`n[EXITO] Todo se clono, genero llaves y levanto correctamente." -ForegroundColor Green
 docker ps
