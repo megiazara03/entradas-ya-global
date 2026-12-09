@@ -66,7 +66,11 @@ services:
     image: topicos2025/entradasya-tickets:latest
     build: ./tickets
     container_name: entradasya-tickets
-    env_file: ./tickets/.env
+    env_file:
+    - path: ./tickets/.env.example
+      required: true
+    - path: ./tickets/.env
+      required: false
     environment:
       DB_HOST: postgres
     ports:
@@ -79,7 +83,11 @@ services:
     image: topicos2025/entradasya-notifications:latest
     build: ./notifications
     container_name: entradasya-notifications
-    env_file: ./notifications/.env
+    env_file:
+    - path: ./notifications/.env.example
+      required: true
+    - path: ./notifications/.env
+      required: false
     ports:
       - "3005:3005"
     restart: unless-stopped
@@ -88,7 +96,11 @@ services:
     image: topicos2025/entradasya-orders:latest
     build: ./orders
     container_name: entradasya-orders
-    env_file: ./orders/.env
+    env_file:
+    - path: ./orders/.env.example
+      required: true
+    - path: ./orders/.env
+      required: false
     environment:
       DB_HOST: postgres
     ports:
@@ -118,7 +130,11 @@ services:
     image: topicos2025/entradasya-web:latest
     build: ./web
     container_name: entradasya-web
-    env_file: ./web/.env
+    env_file:
+    - path: ./web/.env.example
+      required: true
+    - path: ./web/.env
+      required: false
     ports:
       - "8080:80"
     depends_on:
