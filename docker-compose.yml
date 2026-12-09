@@ -1,0 +1,117 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: entradasya-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  auth:
+    image: topicos2025/entradasya-auth:latest
+    build: ./auth
+    container_name: entradasya-auth
+    env_file: ./auth/.env
+    environment:
+      DB_HOST: postgres
+    ports:
+      - "3001:3001"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  events:
+    image: topicos2025/entradasya-events:latest
+    build: ./events
+    container_name: entradasya-events
+    env_file: ./events/.env
+    environment:
+      DB_HOST: postgres
+    ports:
+      - "3002:3002"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  payments:
+    image: topicos2025/entradasya-payments:latest
+    build: ./payments
+    container_name: entradasya-payments
+    env_file: ./payments/.env
+    environment:
+      DB_HOST: postgres
+    ports:
+      - "3003:3003"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  tickets:
+    image: topicos2025/entradasya-tickets:latest
+    build: ./tickets
+    container_name: entradasya-tickets
+    env_file: ./tickets/.env
+    environment:
+      DB_HOST: postgres
+    ports:
+      - "3004:3004"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  notifications:
+    image: topicos2025/entradasya-notifications:latest
+    build: ./notifications
+    container_name: entradasya-notifications
+    env_file: ./notifications/.env
+    ports:
+      - "3005:3005"
+    restart: unless-stopped
+
+  orders:
+    image: topicos2025/entradasya-orders:latest
+    build: ./orders
+    container_name: entradasya-orders
+    env_file: ./orders/.env
+    environment:
+      DB_HOST: postgres
+    ports:
+      - "3006:3006"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  checkin:
+    image: topicos2025/entradasya-checkin:latest
+    build: ./checkin
+    container_name: entradasya-checkin
+    env_file: ./checkin/.env
+    environment:
+      DB_HOST: postgres
+    ports:
+      - "3007:3007"
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  web:
+    image: topicos2025/entradasya-web:latest
+    build: ./web
+    container_name: entradasya-web
+    env_file: ./web/.env
+    ports:
+      - "8080:80"
+    depends_on:
+      - auth
+      - events
+      - orders
+      - tickets
+      - checkin
+    restart: unless-stopped
+
+volumes:
+  postgres_data:

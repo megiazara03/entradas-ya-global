@@ -1,0 +1,51 @@
+services:
+  falcosidekick-ui-redis:
+    image: redis/redis-stack:latest
+    container_name: entradasya-falco-redis
+    restart: unless-stopped
+
+  falcosidekick-ui:
+    image: falcosecurity/falcosidekick-ui:latest
+    container_name: entradasya-falco-ui
+    ports:
+      - "2802:2802"
+    environment:
+      - FALCOSIDEKICK_UI_REDIS_URL=falcosidekick-ui-redis:6379
+    depends_on:
+      - falcosidekick-ui-redis
+    restart: unless-stopped
+
+  falcosidekick:
+    image: falcosecurity/falcosidekick:latest
+    container_name: entradasya-falco-ui-sidekick
+    ports:
+      - "2801:2801"
+    environment:
+      - WEBUI_URL=http://falcosidekick-ui:2802
+    depends_on:
+      - falcosidekick-ui
+    restart: unless-stopped
+
+  falco:
+    image: falcosecurity/falco:latest
+    container_name: entradasya-falco
+    privileged: true
+    volumes:
+      - /var/run/docker.sock:/host/var/run/docker.sock
+      - /proc:/host/proc:ro
+      - /etc:/host/etc:ro
+    command:
+      - /usr/bin/falco
+      - -o
+      - engine.kind=modern_ebpf
+      - -o
+      - json_output=true
+      - -o
+      - json_include_output_property=true
+      - -o
+      - http_output.enabled=true
+      - -o
+      - http_output.url=http://falcosidekick:2801/
+    depends_on:
+      - falcosidekick
+    restart: unless-stopped

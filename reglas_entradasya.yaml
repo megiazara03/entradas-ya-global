@@ -1,0 +1,10 @@
+- rule: Modificacion de codigo en EntradasYa
+  desc: Detecta si alguien crea o modifica archivos dentro de /app en runtime
+  condition: >
+    spawned_process or
+    (open_write and container and fd.name startswith /app)
+  output: >
+    ALERTA SEGURIDAD ENTRADASYA: Archivo modificado en /app
+    (user=%user.name user_uid=%user.uid container=%container.name file=%fd.name cmd=%proc.cmdline)
+  priority: CRITICAL
+  tags: [entradasya, integridad, filesystem]
