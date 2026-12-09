@@ -15,7 +15,11 @@ services:
     image: topicos2025/entradasya-auth:latest
     build: ./auth
     container_name: entradasya-auth
-    env_file: ./auth/.env
+    env_file:
+    - path: ./auth/.env.example
+      required: true
+    - path: ./auth/.env
+      required: false
     environment:
       DB_HOST: postgres
     ports:
